@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  RESTAURANT_OWNER
+  RIDER
+  ADMIN
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  READY
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum RiderOfferStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(255)
+  fullName     String   @db.VarChar(255)
+  phone        String?  @unique @db.VarChar(20)
+  passwordHash String?  @map("password_hash") @db.VarChar(255)
+  role         UserRole
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  restaurants     Restaurant[]     @relation("RestaurantOwner")
+  riderProfile    Rider?           @relation("RiderUser")
+  orders          Order[]          @relation("CustomerOrders")
+  idempotencyKeys IdempotencyKey[]
+
+  @@map("users")
+}
+
+model Restaurant {
+  id        String   @id @default(uuid()) @db.Uuid
+  ownerId   String   @map("owner_id") @db.Uuid
+  name      String   @db.VarChar(255)
+  address   String
+  phone     String?  @db.VarChar(20)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  owner  User    @relation("RestaurantOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  orders Order[]
+
+  @@index([ownerId])
+  @@map("restaurants")
+}
+
+model Rider {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @unique @map("user_id") @db.Uuid
+  vehicleType      String   @db.VarChar(100)
+  isAvailable      Boolean  @default(false) @map("is_available")
+  deliveryCapacity Int      @default(1) @map("delivery_capacity")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  user        User         @relation("RiderUser", fields: [userId], references: [id], onDelete: Restrict)
+  orders      Order[]      @relation("RiderOrders")
+  riderOffers RiderOffer[] @relation("RiderOffers")
+
+  @@index([isAvailable])
+  @@map("riders")
+}
+
+model Order {
+  id                String      @id @default(uuid()) @db.Uuid
+  customerId        String      @map("customer_id") @db.Uuid
+  restaurantId      String      @map("restaurant_id") @db.Uuid
+  riderId           String?     @map("rider_id") @db.Uuid
+  status            OrderStatus @default(PLACED)
+  deliveryAddress   String      @map("delivery_address")
+  deliveryLatitude  Float?      @map("delivery_latitude")
+  deliveryLongitude Float?      @map("delivery_longitude")
+  deliveryFee       Decimal     @map("delivery_fee") @db.Decimal(12, 2)
+  subtotal          Decimal     @db.Decimal(12, 2)
+  total             Decimal     @db.Decimal(12, 2)
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  customer       User            @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Restrict)
+  restaurant     Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  rider          Rider?          @relation("RiderOrders", fields: [riderId], references: [id], onDelete: SetNull)
+  items          OrderItem[]
+  payment        Payment?
+  riderOffers    RiderOffer[]
+  idempotencyKey IdempotencyKey?
+
+  @@index([customerId, createdAt])
+  @@index([restaurantId, status, createdAt])
+  @@index([riderId, status])
+  @@map("orders")
+}
+
+model IdempotencyKey {
+  id          String   @id @default(uuid()) @db.Uuid
+  customerId  String   @map("customer_id") @db.Uuid
+  key         String   @db.VarChar(255)
+  requestHash String   @map("request_hash") @db.Char(64)
+  orderId     String   @unique @map("order_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  customer User  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  order    Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, key])
+  @@index([customerId])
+  @@map("idempotency_keys")
+}
+
+model OrderItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @map("order_id") @db.Uuid
+  itemName  String   @map("item_name") @db.VarChar(255)
+  quantity  Int
+  unitPrice Decimal  @map("unit_price") @db.Decimal(12, 2)
+  lineTotal Decimal  @map("line_total") @db.Decimal(12, 2)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model Payment {
+  id                String        @id @default(uuid()) @db.Uuid
+  orderId           String        @unique @map("order_id") @db.Uuid
+  provider          String        @db.VarChar(100)
+  providerReference String?       @unique @map("provider_reference") @db.VarChar(255)
+  amount            Decimal       @db.Decimal(12, 2)
+  status            PaymentStatus @default(PENDING)
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@map("payments")
+}
+
+model RiderOffer {
+  id        String           @id @default(uuid()) @db.Uuid
+  orderId   String           @map("order_id") @db.Uuid
+  riderId   String           @map("rider_id") @db.Uuid
+  amount    Decimal          @db.Decimal(12, 2)
+  status    RiderOfferStatus @default(PENDING)
+  expiresAt DateTime         @map("expires_at")
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rider Rider @relation("RiderOffers", fields: [riderId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, riderId])
+  @@index([riderId, status, createdAt])
+  @@index([status, expiresAt])
+  @@map("rider_offers")
+}
+
+model WebhookEvent {
+  id          String    @id @default(uuid()) @db.Uuid
+  provider    String    @db.VarChar(100)
+  eventId     String    @map("event_id") @db.VarChar(255)
+  payload     Json
+  processedAt DateTime? @map("processed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@unique([provider, eventId])
+  @@index([provider, processedAt])
+  @@map("webhook_events")
+}

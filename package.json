@@ -1,0 +1,50 @@
+{
+  "name": "tomato-live",
+  "version": "1.0.0",
+  "description": "Order Dispatch and Live Tracking System - backend foundation",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node scripts/run-node-test.js",
+    "test:watch": "node scripts/run-node-test.js --watch",
+    "test:jest": "node scripts/run-jest-test.js",
+    "test:load": "node scripts/load-test.js",
+    "test:load:sustained": "node scripts/load-test-sustained.js",
+    "test:expiry": "node scripts/offer-expiry-test.js",
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
+    "db:check": "node scripts/check-database.js",
+    "db:migrate": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:test:migrate": "node scripts/run-prisma-test.js migrate deploy",
+    "db:studio": "prisma studio",
+    "worker:dispatch": "node src/workers/dispatch.worker.js"
+  },
+  "engines": {
+    "node": ">=18.18"
+  },
+  "keywords": [
+    "express",
+    "backend",
+    "dispatch",
+    "tracking"
+  ],
+  "license": "ISC",
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "bcrypt": "^6.0.0",
+    "bullmq": "^5.66.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "ioredis": "^5.8.2",
+    "jsonwebtoken": "^9.0.2",
+    "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "prisma": "^6.19.3",
+    "supertest": "^7.1.4"
+  }
+}
